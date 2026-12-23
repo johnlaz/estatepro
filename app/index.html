@@ -3200,7 +3200,7 @@ function renderPortfolio() {
     return `<div class="property-card">
       <div class="property-card-header">
         <div>
-          <div class="property-address">${typeIcons[p.type]||'🏡'} ${p.address||p.city+', '+p.state_}</div>
+          <div class="property-address">${typeIcons[p.type]||'🏡'} ${valEsc(p.address||p.city+', '+p.state_)}</div>
           <div class="property-meta">${p.type} · ${p.beds||'—'}bd/${p.baths||'—'}ba · ${p.sqft?p.sqft+' sqft':''} · ${p.year||''}</div>
         </div>
         <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
@@ -3214,7 +3214,7 @@ function renderPortfolio() {
         <div class="pval-item"><div class="pval-label">Cash Flow/Mo</div><div class="pval-num" style="color:${cashflow>0?'var(--success)':cashflow<0?'var(--crimson)':'var(--text2)'};">${p.monthlyRent?(cashflow>=0?'+':'')+' $'+Math.abs(cashflow).toLocaleString():'—'}</div></div>
         <div class="pval-item"><div class="pval-label">Expenses</div><div class="pval-num" style="color:var(--crimson);">${totalPropExp?'$'+Math.round(totalPropExp).toLocaleString():'—'}</div></div>
       </div>
-      ${p.mgmtNotes?`<div style="font-size:0.78rem;color:var(--text3);margin:8px 0;padding:6px 8px;background:var(--bg2);border-radius:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">📝 ${p.mgmtNotes}</div>`:''}
+      ${p.mgmtNotes?`<div style="font-size:0.78rem;color:var(--text3);margin:8px 0;padding:6px 8px;background:var(--bg2);border-radius:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">📝 ${valEsc(p.mgmtNotes)}</div>`:''}
       <div class="port-actions" style="margin-top:10px;">
         <button class="btn btn-teal btn-sm" onclick="openMgmt(${realIdx})">✏ Manage</button>
         <button class="btn btn-secondary btn-sm" onclick="sendToAnalyze(${p.estimatedValue||0})">📊 Analyze</button>
@@ -3598,6 +3598,34 @@ function exportData() {
   toast('Data exported!', 'success');
 }
 
+/* Imported files are data, not code: strip anything that could run a script. */
+function cleanImported(v, key) {
+  if (Array.isArray(v)) return v.map(function (x) { return cleanImported(x, key); });
+  if (v && typeof v === 'object') {
+    var out = {};
+    Object.keys(v).forEach(function (k) {
+      if (k === '__proto__') return;
+      out[k] = /^(htmlFile|raw|dataUrl|fileData)$/.test(k) ? v[k] : cleanImported(v[k], k);
+    });
+    return out;
+  }
+  if (typeof v !== 'string') return v;
+  var bad = /^(javascript|vbscript|data:text)/i;
+  if (/^(url|loginUrl|website|href|link)$/i.test(key || '') && bad.test(v.replace(/[\u0000-\u0020]/g, ''))) return '';
+  if (/^(id|color|badge|dot|borderColor)$/.test(key || '')) return v.replace(/["'<>`]/g, '');
+  if (!/<[a-z!\/?]/i.test(v)) return v;
+  var t = document.createElement('template');
+  t.innerHTML = v;
+  t.content.querySelectorAll('script,iframe,frame,object,embed,link,meta,base,form,foreignObject,animate,set,template').forEach(function (el) { el.remove(); });
+  t.content.querySelectorAll('*').forEach(function (el) {
+    Array.from(el.attributes).forEach(function (a) {
+      var n = a.name.toLowerCase();
+      if (n.indexOf('on') === 0 || n === 'srcdoc' || bad.test(a.value.replace(/[\u0000-\u0020]/g, ''))) el.removeAttribute(a.name);
+    });
+  });
+  return t.innerHTML;
+}
+
 function importData(event) {
   const file = event.target.files[0];
   if (!file) return;
@@ -3605,7 +3633,7 @@ function importData(event) {
   reader.onload = e => {
     try {
       const data = JSON.parse(e.target.result);
-      Object.assign(state, data);
+      Object.assign(state, cleanImported(data));
       save();
       updateApiBanner();
       renderPortfolio();
@@ -5096,7 +5124,7 @@ document.addEventListener('keydown', e => {
 // ═══════════════════════════════════════
 // ESTATEPRO v4 — shell, models, updates
 // ═══════════════════════════════════════
-var APP_VERSION = '4.4.0';
+var APP_VERSION = '4.4.1';
 (function(){ var v = document.getElementById('verStamp'); if (v) { v.innerHTML = '<span class="ver-num">v' + APP_VERSION + '</span>'; v.title = 'EstatePro v' + APP_VERSION + ' · cache estatepro-app-v' + APP_VERSION; } })();
 
 // ═══════════════════════════════════════
